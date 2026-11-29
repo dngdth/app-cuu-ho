@@ -6,6 +6,7 @@ export default function CustomMarker({ incident, context, onClick, isSelected })
     const { color, size, label } = urgencyStyles[getUrgencyLevel(incident.urgency_score)];
     const element = document.createElement('button');
     element.type = 'button';
+    element.dataset.caseId = String(incident.id);
     element.setAttribute('aria-label', `${incident.title}: ${label}`);
     Object.assign(element.style, { width: `${size}px`, height: `${size}px`, background: color, border: '2px solid white',
       borderRadius: '50%', cursor: 'pointer', padding: 0, boxShadow: isSelected ? '0 0 0 5px #2563EB88' : '0 2px 6px #0006' });

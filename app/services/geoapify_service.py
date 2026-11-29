@@ -49,7 +49,7 @@ class GeoapifyService:
                 return cached, True
             for retry in range(4):
                 try:
-                    self.store.reserve(service)
+                    self.store.reserve("geocoding" if service == "reverse_geocoding" else service)
                     break
                 except ProviderLimit as exc:
                     if str(exc) != "local_rate_limit" or retry == 3:
@@ -60,7 +60,7 @@ class GeoapifyService:
         except Exception as exc:
             # No provider calls when the persistent quota store is unavailable.
             raise ProviderError("quota_store_unavailable") from exc
-        endpoint = "geocode/search" if service == "geocoding" else "routing"
+        endpoint = {"geocoding": "geocode/search", "reverse_geocoding": "geocode/reverse", "routing": "routing"}[service]
         try:
             response = requests.get("https://api.geoapify.com/v1/" + endpoint,
                 params={**params, "apiKey": self.api_key}, headers={"User-Agent": "RescueMapPrototype/1.0"}, timeout=(3, 8))
@@ -71,16 +71,25 @@ class GeoapifyService:
             if response.status_code != 200:
                 raise ProviderError("provider_unavailable")
             body = response.json()
-            if not isinstance(body, dict) or (service == "geocoding" and not isinstance(body.get("results"), list)):
+            if not isinstance(body, dict) or (service in ("geocoding", "reverse_geocoding") and not isinstance(body.get("results"), list)):
                 raise ProviderError("invalid_response")
         except (requests.RequestException, ValueError) as exc:
             raise ProviderError("network_or_response_error") from exc
         try:
-            self.store.remember(key, body, seconds=86400 if service == "geocoding" else 3600)
+            self.store.remember(key, body, seconds=3600 if service == "routing" else 86400)
         except Exception:
             # Reservation was committed already. Cache failures must not retry HTTP.
             pass
         return body, False
+
+    def reverse_region(self, coordinate):
+        body, _ = self._request("reverse_geocoding", {"lon": coordinate[0], "lat": coordinate[1],
+            "type": "state", "limit": 1, "lang": "vi", "format": "json"})
+        rows = body.get("results") or []
+        if not rows or not isinstance(rows[0], dict):
+            raise ProviderError("no_match")
+        return {"province": rows[0].get("state") or rows[0].get("city") or rows[0].get("name"),
+                "country_code": rows[0].get("country_code")}
 
     def resolve_address(self, address):
         base = {"provider": "geoapify", "attempts": [], "attempted_at": datetime.now(timezone.utc).isoformat()}
@@ -176,11 +185,30 @@ class GeoapifyService:
         return {**base, "status": "needs_review" if near else "no_match", "message": "Chưa tìm được vị trí nhà khớp địa chỉ; có thể bổ sung tọa độ thủ công."}
 
     def route(self, start, end, mode="drive"):
-        body, cached = self._request("routing", {"waypoints": f"{start[1]},{start[0]}|{end[1]},{end[0]}", "mode": mode, "lang": "vi"})
+        # https://apidocs.geoapify.com/docs/routing/ : type=short optimizes distance.
+        # Routing has a smaller language list than geocoding; Vietnamese is not
+        # supported for turn-by-turn instructions. UI labels stay Vietnamese.
+        body, cached = self._request("routing", {"waypoints": f"{start[1]},{start[0]}|{end[1]},{end[0]}", "mode": mode, "type": "short", "units": "metric", "lang": "en"})
         features = body.get("features", [])
-        if not features or features[0].get("geometry", {}).get("type") not in ("LineString", "MultiLineString"):
+        if not isinstance(features, list) or not features or not isinstance(features[0], dict) or features[0].get("geometry", {}).get("type") not in ("LineString", "MultiLineString"):
             raise ProviderError("no_route")
+        geometry = features[0]["geometry"]
+        lines = [geometry.get("coordinates")] if geometry["type"] == "LineString" else geometry.get("coordinates")
+        if not isinstance(lines, list) or not lines:
+            raise ProviderError("invalid_response")
+        for line in lines:
+            if not isinstance(line, list) or len(line) < 2:
+                raise ProviderError("invalid_response")
+            for point in line:
+                if not isinstance(point, (list, tuple)) or len(point) < 2 or any(
+                    isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value)
+                    for value in point[:2]) or abs(point[0]) > 180 or abs(point[1]) > 90:
+                    raise ProviderError("invalid_response")
         properties = features[0].get("properties", {})
+        for field in ("distance", "time"):
+            value = properties.get(field)
+            if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value) or value < 0:
+                raise ProviderError("invalid_response")
         return {"geometry": features[0]["geometry"], "distance_m": properties.get("distance"),
                 "duration_s": properties.get("time"), "cached": cached, "provider": "geoapify",
                 "attribution": "© Geoapify, © OpenStreetMap contributors",
