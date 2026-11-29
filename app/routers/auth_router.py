@@ -20,7 +20,7 @@ class LoginInput(BaseModel):
 
 class UserInput(LoginInput):
     name: str = Field(min_length=1, max_length=100)
-    role: Literal["viewer", "operator", "admin"] = "viewer"
+    role: Literal["viewer", "operator", "admin", "citizen", "rescuer"] = "viewer"
 
     @field_validator("password")
     @classmethod
@@ -81,6 +81,22 @@ def create_user(data: UserInput, request: Request, db: Session = Depends(get_db)
     if "@" not in email or db.query(User).filter(User.email == email).first():
         raise HTTPException(422, "Email không hợp lệ hoặc đã tồn tại")
     user = User(email=email, name=data.name.strip(), role=data.role, password_hash=hash_password(data.password.get_secret_value()))
+    db.add(user)
+    db.commit()
+    return public_user(user)
+
+
+class RegisterInput(UserInput):
+    role: Literal["citizen"] = "citizen"
+
+
+@router.post("/register", status_code=201)
+def register(data: RegisterInput, request: Request, db: Session = Depends(get_db)):
+    enforce_login_rate(db, request.client.host if request.client else "unknown")
+    email = data.email.strip().lower()
+    if "@" not in email or not data.name.strip() or db.query(User).filter(User.email == email).first():
+        raise HTTPException(422, "Thông tin đăng ký chưa hợp lệ hoặc email đã được sử dụng")
+    user = User(email=email, name=data.name.strip(), role="citizen", password_hash=hash_password(data.password.get_secret_value()))
     db.add(user)
     db.commit()
     return public_user(user)

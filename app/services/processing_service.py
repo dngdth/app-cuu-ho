@@ -37,11 +37,11 @@ def posted_datetime(value, collected_at=None):
 
 class ProcessingService:
     @staticmethod
-    def process(db, records, collected_at=None, geocode=True, commit=True):
+    def process(db, records, collected_at=None, geocode=True, commit=True, deduplicate=True):
         result = {"total": len(records), "created": 0, "duplicates": 0, "failed": 0,
                   "located": 0, "unlocated": 0, "results": []}
         existing = {content_key(content): id_ for id_, content in
-                    db.query(RescueRequest.id, RescueRequest.content).all() if content}
+                    (db.query(RescueRequest.id, RescueRequest.content).all() if deduplicate else []) if content}
         pending = []
         seen = set()
         for index, record in enumerate(records, 1):
@@ -73,7 +73,7 @@ class ProcessingService:
                 # workers may have normalized the same new post concurrently.
                 key = content_key(row["content"])
                 db.execute(select(func.pg_advisory_xact_lock(1414, func.hashtext(key))))
-                duplicate = next((id_ for id_, content in db.query(RescueRequest.id, RescueRequest.content).all()
+                duplicate = next((id_ for id_, content in (db.query(RescueRequest.id, RescueRequest.content).all() if deduplicate else [])
                                   if content and content_key(content) == key), None)
                 if duplicate is not None:
                     result["duplicates"] += 1

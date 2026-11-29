@@ -9,7 +9,7 @@ if __name__ == "__main__":
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers import rescue_request_router, needs_router, disaster_type_router, region_router, geocode_router
-from app.routers import processing_router, operations_router, auth_router, jobs_router
+from app.routers import processing_router, operations_router, auth_router, jobs_router, dispatch_router
 from app.db.database import Base, engine
 import uvicorn
 import logging
@@ -93,6 +93,7 @@ app.include_router(processing_router.router)
 app.include_router(operations_router.router)
 app.include_router(auth_router.router)
 app.include_router(jobs_router.router)
+app.include_router(dispatch_router.router)
 
 
 @app.exception_handler(RequestValidationError)

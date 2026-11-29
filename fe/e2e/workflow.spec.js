@@ -14,17 +14,19 @@ async function login(page) {
   await dialog.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(page.getByText('E2E Operator · Quản trị')).toBeVisible();
+  await page.getByRole('button', { name: 'Dữ liệu và quản trị', exact: true }).click();
 }
 
-test('anonymous visitors can view map/data but cannot edit', async ({ page }) => {
-  await expect(page.getByRole('heading', { name: /^Điểm demo E2E/ })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Bản đồ các yêu cầu cứu hộ' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Đăng nhập để cập nhật' })).toBeDisabled();
+test('anonymous visitors register or log in without seeing private rescue data', async ({ page }) => {
+  await expect(page.getByText('Kết nối cứu hộ', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Đăng ký người dân' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Điểm demo E2E/ })).toHaveCount(0);
+  expect((await page.request.get('/api/rescue_request/')).status()).toBe(401);
   await expect(page.getByRole('button', { name: 'Đánh giá mô hình' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Xuất CSV' })).toHaveCount(0);
   await expect(page.getByText('Tổng quan dữ liệu', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Tác vụ nền và hạn mức API', { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel('Link Google Maps vị trí hiện tại')).toBeVisible();
+  await expect(page.getByLabel('Link Google Maps vị trí hiện tại')).toHaveCount(0);
 });
 
 test('login, extract raw post, queue import, review a coordinate/status and read audit', async ({ page }) => {

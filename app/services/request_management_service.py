@@ -31,6 +31,11 @@ def review_request(db, request_id, payload):
     before = RescueRequestOut.model_validate(item).model_dump()
     old_status = canonical_status(item.status)
     target = values.get("status", old_status)
+    if target != old_status:
+        from app.models.dispatch_model import RescueAssignment
+        if db.query(RescueAssignment).filter(RescueAssignment.case_id == request_id,
+                RescueAssignment.status.in_(("accepted", "en_route", "on_site"))).first():
+            raise ValueError("Hồ sơ có đội đang xử lý; cập nhật trạng thái qua nhiệm vụ của đội")
     if target != old_status and target not in next_statuses(old_status):
         raise ValueError("Chuyển trạng thái không hợp lệ. Hãy tải lại yêu cầu.")
     changes = {}

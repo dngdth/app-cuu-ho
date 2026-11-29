@@ -33,7 +33,7 @@ jobs:
           version: "0.10.2"
           python-version: "3.12"
       - run: uv sync --frozen
-      - run: uv run python -m pytest test/test_model_report.py test/test_prototype.py test/test_operations.py test/test_processing.py test/test_google_geocoding.py test/test_google_maps.py ai/test/test_run_pipeline.py -q
+      - run: uv run python -m pytest test/test_dispatch_scope.py test/test_dispatch.py test/test_dispatch_concurrency.py test/test_model_report.py test/test_prototype.py test/test_operations.py test/test_processing.py test/test_google_geocoding.py test/test_google_maps.py ai/test/test_run_pipeline.py -q
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

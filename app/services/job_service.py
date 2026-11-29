@@ -26,10 +26,14 @@ def enqueue(db, kind, payload, owner_id):
     if db.query(ProcessingJob).filter(ProcessingJob.owner_id == owner_id,
             ProcessingJob.status.in_(("queued", "running"))).count() >= 3:
         raise ValueError("Mỗi tài khoản chỉ được có tối đa 3 tác vụ đang chờ/chạy")
-    total = len(payload["records"] if kind == "import" else payload["ids"])
+    total = len(payload["records"] if kind == "import" else payload["points"] if kind == "routes" else payload["ids"])
     job = ProcessingJob(id=str(uuid.uuid4()), kind=kind, payload=payload, owner_id=owner_id, total=total,
         status="queued", report={"created": 0, "duplicates": 0, "failed": 0, "located": 0, "unlocated": 0, "results": []})
     db.add(job)
+    if kind == "routes":
+        job.report = {"origin": payload["origin"], "measured_at": payload["measured_at"], "team_id": payload["team_id"],
+                      "region_id": payload["region_id"], "region_name": payload["region_name"],
+                      "points": [p["coordinate"] for p in payload["points"]], "routes": [], "unrouted": []}
     db.commit()
     return job
 
@@ -59,7 +63,7 @@ def run_step(db, job_id, worker_id):
     if not job or job.status != "running" or job.worker_id != worker_id:
         return False
     owner = db.get(User, job.owner_id)
-    if not owner or not owner.active or owner.role not in ("operator", "admin"):
+    if not owner or not owner.active or owner.role not in ("operator", "admin", "rescuer"):
         job.status, job.payload = "cancelled", {}
         db.commit()
         return False
@@ -91,6 +95,29 @@ def run_step(db, job_id, worker_id):
         report["unlocated"] += result["unresolved"]
         report["suggested"] = report.get("suggested", 0) + int(bool(row.get("has_suggestion")))
         report["results"] = (report.get("results", []) + [{"id": job.payload["ids"][job.progress], "status": row.get("status", "already_located")}])[-100:]
+    elif job.kind == "routes":
+        if not job.payload.get("region_id"):
+            job.status, job.payload, job.error = "cancelled", {}, "Lượt tìm cũ chưa có phạm vi tỉnh/thành; hãy chọn tỉnh rồi tìm lại."
+            job.updated_at = utcnow()
+            db.commit()
+            return False
+        from app.services.geocode_service import GeocodeService
+        from app.services.geoapify_service import ProviderError
+        from app.services.provider_store import ProviderLimit
+        point = job.payload["points"][job.progress]
+        try:
+            route = GeocodeService().route(job.payload["origin"], point["coordinate"])
+            report["routes"] = report.get("routes", []) + [{"coordinate": point["coordinate"], "route": route}]
+        except ProviderError as exc:
+            if str(exc) != "no_route":
+                job.status, job.error, job.updated_at = "blocked", "Dịch vụ tìm đường chưa sẵn sàng; kiểm tra key/kết nối và thử lại.", utcnow()
+                db.commit()
+                return False
+            report["unrouted"] = report.get("unrouted", []) + [{"case_ids": point["case_ids"], "reason": "Không có tuyến đường"}]
+        except ProviderLimit:
+            job.status, job.error, job.updated_at = "blocked", "Đã chạm hạn mức tìm đường. Kết quả hiện tại chưa phải bảng xếp hạng đầy đủ.", utcnow()
+            db.commit()
+            return False
     else:
         raise ValueError("Unknown job kind")
     job.progress += 1

@@ -9,8 +9,8 @@ export default defineConfig({
     { command: `"${python}" -m uvicorn test.e2e_server:app --host 127.0.0.1 --port 8101`, cwd: '..',
       url: 'http://127.0.0.1:8101/health', timeout: 120000, reuseExistingServer: false,
       env: { GEOCODING_ENABLED: 'false', GEOAPIFY_API_KEY: '', AUTH_COOKIE_SECURE: 'false',
-        ALLOWED_ORIGINS: 'http://127.0.0.1:5174', RESCUE_MODEL_DIR: 'ai/artifacts/prototype' } },
-    { command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 5174 --strictPort', url: 'http://127.0.0.1:5174',
-      reuseExistingServer: false, env: { API_PROXY_TARGET: 'http://127.0.0.1:8101', VITE_API_URL: '/api' } },
+        ALLOWED_ORIGINS: 'http://127.0.0.1:5174', RESCUE_MODEL_DIR: 'ai/artifacts/prototype', E2E_ROUTE_FIXTURE: '1' } },
+    { command: 'node scripts/preview-e2e.mjs', url: 'http://127.0.0.1:5174',
+      timeout: 120000, reuseExistingServer: false, env: { API_PROXY_TARGET: 'http://127.0.0.1:8101', VITE_API_URL: '/api' } },
   ],
 });

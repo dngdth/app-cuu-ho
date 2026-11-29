@@ -29,6 +29,7 @@ test('one shared Maps link finds five unique nearest destinations and five indep
       distance_m: 1500, duration_s: 300 } });
   });
   await page.goto('/');
+  await page.getByRole('button', { name: 'Dữ liệu và quản trị', exact: true }).click();
   await expect(page.getByText('Vận hành thử · Vận hành')).toBeVisible();
   await expect(page.getByText(/Hiển thị 9 \/ 9 yêu cầu/)).toBeVisible();
   const panel = page.getByRole('region', { name: 'Tìm đường tới các địa điểm thiên tai' });
@@ -70,9 +71,11 @@ test('an unresolved shared link reports an error without keeping previous direct
   } }));
   await page.route('**/api/jobs', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/geocode/status', (route) => route.fulfill({ json: { configured: false } }));
+  await page.route('**/api/rescue_request/**', (route) => route.fulfill({ json: [{ ...requests[0], title: 'Điểm demo E2E' }] }));
   await page.route('**/api/geocode/resolve-link', (route) => route.fulfill({ status: 404,
     json: { detail: 'Link này chưa có ghim vị trí.' } }));
   await page.goto('/');
+  await page.getByRole('button', { name: 'Dữ liệu và quản trị', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Tìm đường tới các địa điểm thiên tai' });
   await expect(page.getByText('Vận hành thử · Vận hành')).toBeVisible();
   await expect(page.getByRole('heading', { name: /^Điểm demo E2E/ })).toBeVisible();

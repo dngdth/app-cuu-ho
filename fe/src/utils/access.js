@@ -1,1 +1,1 @@
-export const canOperate = (user) => ['operator', 'admin'].includes(user?.role);
+export const canOperate = (user) => ['rescuer', 'operator', 'admin'].includes(user?.role);

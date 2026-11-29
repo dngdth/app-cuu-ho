@@ -14,7 +14,7 @@ from app.db.database import SessionLocal
 from app.models.operations_model import User, UserSession, LoginThrottle
 
 COOKIE = "rescue_session"
-ROLES = {"viewer": 0, "operator": 1, "admin": 2}
+ROLES = {"viewer": 0, "citizen": 0, "rescuer": 1, "operator": 1, "admin": 2}
 
 
 def digest(value):
@@ -112,12 +112,18 @@ class AccessMiddleware(BaseHTTPMiddleware):
                 csrf_hash = session.csrf_hash if request.state.user else None
         else:
             csrf_hash = None
-        protected = ((writing and path != "/auth/login") or path.startswith(("/jobs", "/auth/users"))
+        public_auth = path in ("/auth/login", "/auth/register")
+        legacy_private = path.startswith(("/rescue_request", "/operations"))
+        if request.state.user and request.state.user["role"] == "citizen" and (legacy_private or path.startswith(("/processing", "/jobs", "/geocode"))):
+            return JSONResponse({"detail": "Dùng mục yêu cầu của tôi để xem và gửi hồ sơ"}, 403)
+        if request.state.user and request.state.user["role"] == "rescuer" and writing and (legacy_private or path.startswith(("/processing", "/jobs"))):
+            return JSONResponse({"detail": "Dùng bảng cứu hộ để gửi bài và cập nhật nhiệm vụ của đội"}, 403)
+        protected = ((writing and not public_auth) or path.startswith(("/dispatch", "/jobs", "/auth/users")) or legacy_private
                      or path in ("/geocode/forward", "/operations/export") or (path.startswith("/operations/requests/") and path.endswith("/events")))
         if protected:
             if not request.state.user:
                 return JSONResponse({"detail": "Cần đăng nhập để thay đổi dữ liệu hoặc dùng dịch vụ định vị"}, 401)
-            needed = 0 if path == "/auth/logout" else 1
+            needed = 0 if path == "/auth/logout" or path.startswith("/dispatch") or (not writing and legacy_private) else 1
             if path.startswith(("/auth/users", "/needs", "/disaster_type", "/region")) or request.method == "DELETE":
                 needed = 2
             if ROLES.get(request.state.user["role"], -1) < needed:
@@ -127,6 +133,6 @@ class AccessMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        if path.startswith(("/auth", "/jobs", "/rescue_request", "/operations")):
+        if path.startswith(("/auth", "/jobs", "/rescue_request", "/operations", "/dispatch")):
             response.headers["Cache-Control"] = "no-store"
         return response

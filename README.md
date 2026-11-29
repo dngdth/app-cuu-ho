@@ -66,6 +66,8 @@ Nền OSM công cộng chỉ dành cho xem tương tác quy mô nhỏ: giữ att
 
 ## Tính năng đã có
 
+- **Luồng người dân/cứu hộ:** đăng ký người dân, nhập bài và theo dõi hồ sơ riêng; tài khoản cứu hộ, vị trí đội trực tiếp, nhận việc chống xung đột; liên kết bài trùng theo hộ/liên hệ/địa chỉ và đối chiếu các trường hợp nghi trùng. Chọn phạm vi tỉnh/thành (nhận diện từ GPS hoặc chọn thủ công), rồi so sánh tối đa 3 địa điểm gần nhất theo km tuyến đường. Bấm điểm trên bản đồ để xem hồ sơ; nút **Đường đi** mới gọi tìm tuyến từ vị trí hiện tại. Có tiến độ và báo rõ khi kết quả chưa đầy đủ. Xem [hướng dẫn cứu hộ trực tiếp](docs/FIELD_RESCUE.md).
+
 - Tìm kiếm địa chỉ không dấu; lọc trạng thái, khẩn cấp, tọa độ, khu vực, thiên tai, thời gian đăng.
 - Hiển thị chấm xanh/cam/đỏ theo khẩn cấp thấp/vừa/cao. Điểm AI dùng thang 1/2/3, không phải nguy cơ lũ tại mọi vị trí địa lý.
 - Nhập CSV UTF-8 (500 dòng, 3 MB), nhập form, hoặc bóc tách bài thô local rồi kiểm tra trước khi lưu.
@@ -89,7 +91,7 @@ Tạo model và báo cáo ở `ai/artifacts/prototype/`, giữ nguyên ba model 
 ## Kiểm thử
 
 ```powershell
-uv run python -m pytest test/test_model_report.py test/test_prototype.py test/test_operations.py test/test_processing.py test/test_google_geocoding.py test/test_google_maps.py ai/test/test_run_pipeline.py -q
+uv run python -m pytest test/test_dispatch_scope.py test/test_dispatch.py test/test_dispatch_concurrency.py test/test_model_report.py test/test_prototype.py test/test_operations.py test/test_processing.py test/test_google_geocoding.py test/test_google_maps.py ai/test/test_run_pipeline.py -q
 cd fe
 npm run lint
 npm test
